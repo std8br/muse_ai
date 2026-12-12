@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Amigo X 🎁</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(160deg, #7b1e3b 0%, #b8324f 55%, #e4572e 100%);
+    color: #fff; padding: 28px 18px 40px;
+  }
+  .wrap { max-width: 460px; margin: 0 auto; position: relative; z-index: 2; text-align: center; }
+  .gift { font-size: 64px; animation: bounce 1.6s ease-in-out infinite; }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  h1 { font-size: 28px; margin: 12px 0 6px; }
+  .label { font-size: 17px; opacity: .92; }
+  .name {
+    font-size: 52px; font-weight: 800; margin: 10px 0 16px; line-height: 1.1;
+    text-shadow: 0 3px 14px rgba(0,0,0,.35);
+    animation: pop .7s cubic-bezier(.2,1.6,.4,1) both;
+  }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .info {
+    display: inline-block; background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.35); border-radius: 999px;
+    padding: 9px 16px; font-size: 14px; line-height: 1.45;
+  }
+  .box {
+    background: rgba(255,255,255,.97); color: #4a2432; border-radius: 20px;
+    padding: 20px 18px; margin-top: 22px; text-align: left;
+    box-shadow: 0 10px 30px rgba(0,0,0,.28);
+  }
+  .box h2 { font-size: 18px; margin-bottom: 10px; color: #b8324f; }
+  .box .hint { font-size: 14px; color: #7a5560; margin-bottom: 12px; line-height: 1.45; }
+  .wishlist-text { font-size: 16px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .wishlist-empty { font-size: 15px; color: #7a5560; line-height: 1.5; }
+  textarea {
+    width: 100%; min-height: 110px; border: 2px solid #f0c9d2; border-radius: 14px;
+    padding: 12px; font-size: 16px; font-family: inherit; color: #4a2432; resize: vertical;
+  }
+  textarea:focus { outline: none; border-color: #b8324f; }
+  button {
+    margin-top: 14px; background: #b8324f; color: #fff; border: none;
+    font-size: 16px; font-weight: 700; padding: 13px 24px; border-radius: 999px;
+    cursor: pointer; box-shadow: 0 6px 18px rgba(184,50,79,.4); width: 100%;
+  }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .6; }
+  .ghost {
+    background: transparent; color: #b8324f; box-shadow: none;
+    border: 2px solid #f0c9d2; width: auto; padding: 9px 18px; font-size: 14px;
+  }
+  .status { margin-top: 12px; font-size: 15px; font-weight: 600; min-height: 20px; }
+  .status.ok { color: #1c7c4d; }
+  .status.err { color: #c0392b; }
+  canvas { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+</style>
+</head>
+<body>
+<canvas id="confetti"></canvas>
+<div class="wrap">
+  <div class="gift">🎁</div>
+  <h1>Olá, Lucas!</h1>
+  <p class="label">No Amigo Secreto da família, você tirou:</p>
+  <div class="name" id="result"></div>
+  <p class="info">Presente de R$50 a R$80<br>Troca presencial na segunda semana de janeiro</p>
+
+  <div class="box">
+    <h2>💡 Ideias de presente de <span id="recipient-name"></span></h2>
+    <div id="their-wishlist" class="wishlist-empty">Carregando as ideias...</div>
+    <button class="ghost" onclick="loadTheirWishlist()">Atualizar</button>
+  </div>
+
+  <div class="box">
+    <h2>✍️ E você, o que gostaria de ganhar?</h2>
+    <p class="hint">Escreva suas ideias de presente dentro do valor de R$50 a R$80. Quem tirou você vai ver esta listinha na página dela.</p>
+    <textarea id="my-wishlist" placeholder="Ex.: um livro de receitas, uma caneca térmica, chocolate..."></textarea>
+    <button id="save-btn" onclick="saveMyWishlist()">Salvar minhas ideias</button>
+    <div class="status" id="save-status"></div>
+  </div>
+</div>
+<script>
+  const API_KEY = "AIzaSyANzqvsH97GpyePM-rU1haEUIOz28fcbUI";
+  const PROJECT = "amigo-x-familia-c0a87";
+  const MY_TOKEN = "7ke49sn14bu62tpnu0cy";
+  const THEIR_TOKEN = "d3v8ajj7g6i8bgkud6zm";
+  const recipient = decodeURIComponent(escape(atob("vl2YtOsc1FWT".split("").reverse().join(""))));
+  document.getElementById("result").textContent = recipient;
+  document.getElementById("recipient-name").textContent = recipient;
+
+  function docUrl(token) {
+    return "https://firestore.googleapis.com/v1/projects/" + PROJECT +
+      "/databases/(default)/documents/wishlists/" + token + "?key=" + API_KEY;
+  }
+  async function fetchWishlist(token) {
+    const res = await fetch(docUrl(token));
+    if (res.status === 404) return "";
+    if (!res.ok) throw new Error("http " + res.status);
+    const data = await res.json();
+    return (data.fields && data.fields.text && data.fields.text.stringValue) || "";
+  }
+  async function loadTheirWishlist() {
+    const el = document.getElementById("their-wishlist");
+    try {
+      const text = await fetchWishlist(THEIR_TOKEN);
+      if (text.trim()) {
+        el.className = "wishlist-text";
+        el.textContent = text;
+      } else {
+        el.className = "wishlist-empty";
+        el.textContent = recipient + " ainda não escreveu as ideias de presente. Volte aqui depois para conferir!";
+      }
+    } catch (e) {
+      el.className = "wishlist-empty";
+      el.textContent = "Não consegui carregar as ideias agora. Toque em Atualizar para tentar de novo.";
+    }
+  }
+  async function loadMyWishlist() {
+    try {
+      const text = await fetchWishlist(MY_TOKEN);
+      if (text) document.getElementById("my-wishlist").value = text;
+    } catch (e) { /* mantém vazio */ }
+  }
+  async function saveMyWishlist() {
+    const btn = document.getElementById("save-btn");
+    const status = document.getElementById("save-status");
+    const text = document.getElementById("my-wishlist").value.trim();
+    btn.disabled = true;
+    status.className = "status";
+    status.textContent = "Salvando...";
+    try {
+      const res = await fetch(docUrl(MY_TOKEN) + "&updateMask.fieldPaths=text", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { text: { stringValue: text } } })
+      });
+      if (!res.ok) throw new Error("http " + res.status);
+      status.className = "status ok";
+      status.textContent = "Salvo! ✅ Quem tirou você já consegue ver suas ideias.";
+      celebrate();
+    } catch (e) {
+      status.className = "status err";
+      status.textContent = "Não consegui salvar agora. Confira sua internet e tente de novo.";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  loadTheirWishlist();
+  loadMyWishlist();
+
+  const canvas = document.getElementById("confetti");
+  const ctx = canvas.getContext("2d");
+  let pieces = [];
+  function resize() { canvas.width = innerWidth; canvas.height = innerHeight; }
+  addEventListener("resize", resize); resize();
+  const colors = ["#ffd166","#ef476f","#06d6a0","#118ab2","#ffffff","#f78c6b"];
+  function celebrate() {
+    for (let i = 0; i < 160; i++) {
+      pieces.push({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * canvas.height * 0.4,
+        w: 6 + Math.random() * 7, h: 9 + Math.random() * 9,
+        vy: 2.2 + Math.random() * 3.2, vx: -1.6 + Math.random() * 3.2,
+        rot: Math.random() * Math.PI, vr: -0.12 + Math.random() * 0.24,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+  }
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pieces = pieces.filter(p => p.y < canvas.height + 30);
+    for (const p of pieces) {
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color; ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+      ctx.restore();
+    }
+    requestAnimationFrame(tick);
+  }
+  tick();
+  celebrate();
+  setTimeout(celebrate, 700);
+</script>
+</body>
+</html>
